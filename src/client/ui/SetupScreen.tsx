@@ -39,11 +39,18 @@ interface SetupScreenProps {
   readonly onChange: (next: SetupConfig) => void;
   readonly onStart: () => void;
   readonly onOpenRules: () => void;
+  readonly onOpenAdminConsole: () => void;
 }
 
 const DISCUSSION_OPTIONS = [180, 240, 300, 420] as const;
 
-export function SetupScreen({ setup, onChange, onStart, onOpenRules }: SetupScreenProps) {
+export function SetupScreen({
+  setup,
+  onChange,
+  onStart,
+  onOpenRules,
+  onOpenAdminConsole,
+}: SetupScreenProps) {
   const validation = validateSetup(setup);
   const playerCount = setup.players.length;
 
@@ -179,6 +186,13 @@ export function SetupScreen({ setup, onChange, onStart, onOpenRules }: SetupScre
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenAdminConsole}
+            className="h-11 rounded-xl border border-amber-300/30 bg-amber-300/10 px-4 text-sm font-medium text-amber-100 transition hover:bg-amber-300/20"
+          >
+            PC管理者ビューを開く
+          </button>
           <button
             type="button"
             onClick={onOpenRules}

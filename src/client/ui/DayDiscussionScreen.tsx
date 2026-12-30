@@ -1,54 +1,27 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Pause, Play, Plus, Minus, Vote } from "lucide-react";
 import {
   ROLE_DEFINITIONS,
   getAliveCounts,
   getRoleSummaryEntries,
 } from "../../shared/game/index.ts";
-import type {
-  GameState,
-  Player,
-  PublicClaimRole,
-  PublicMark,
-  PublicNote,
-} from "../../shared/game/index.ts";
-import { soundscape } from "../audio/soundscape.ts";
+import type { GameState, Player, PublicNote } from "../../shared/game/index.ts";
+import {
+  CLAIM_LABELS,
+  CLAIM_ORDER,
+  MARK_LABELS,
+  MARK_ORDER,
+  formatClock,
+} from "./publicNoteLabels.ts";
 
 interface DayDiscussionScreenProps {
   readonly state: GameState;
+  readonly secondsLeft: number;
+  readonly running: boolean;
+  readonly onToggleTimer: () => void;
+  readonly onAdjustTimer: (deltaSeconds: number) => void;
   readonly onUpdateNote: (playerId: string, note: PublicNote) => void;
   readonly onStartVoting: () => void;
-}
-
-const CLAIM_LABELS: Record<PublicClaimRole, string> = {
-  none: "未CO",
-  seer: "占いCO",
-  medium: "霊媒CO",
-  knight: "騎士CO",
-  villager: "市民CO",
-};
-
-const MARK_LABELS: Record<PublicMark, string> = {
-  neutral: "グレー",
-  white: "白◯",
-  black: "黒●",
-  suspect: "注目",
-};
-
-const CLAIM_ORDER: ReadonlyArray<PublicClaimRole> = [
-  "none",
-  "seer",
-  "medium",
-  "knight",
-  "villager",
-];
-const MARK_ORDER: ReadonlyArray<PublicMark> = ["neutral", "white", "black", "suspect"];
-
-function formatClock(totalSeconds: number): string {
-  const safe = Math.max(0, Math.floor(totalSeconds));
-  const m = Math.floor(safe / 60);
-  const s = safe % 60;
-  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
 function formatDeathBadge(player: Player): string | null {
@@ -61,41 +34,15 @@ function formatDeathBadge(player: Player): string | null {
 
 export function DayDiscussionScreen({
   state,
+  secondsLeft,
+  running,
+  onToggleTimer,
+  onAdjustTimer,
   onUpdateNote,
   onStartVoting,
 }: DayDiscussionScreenProps) {
-  const initialSeconds =
-    state.phase.kind === "day_discussion"
-      ? state.phase.durationSeconds
-      : state.rules.discussionSeconds;
   const day = state.phase.kind === "day_discussion" ? state.phase.day : state.day;
-
-  const [secondsLeft, setSecondsLeft] = useState(initialSeconds);
-  const [running, setRunning] = useState(true);
   const [editingPlayerId, setEditingPlayerId] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!running) {
-      return;
-    }
-    const timer = window.setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          soundscape.play("warn");
-          setRunning(false);
-          return 0;
-        }
-        const next = prev - 1;
-        if (next === 60 || next === 30) {
-          soundscape.play("warn");
-        } else if (next <= 10) {
-          soundscape.play("tick");
-        }
-        return next;
-      });
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [running]);
 
   const roleEntries = getRoleSummaryEntries(state.roleCounts);
   const counts = getAliveCounts(state.players);
@@ -141,14 +88,7 @@ export function DayDiscussionScreen({
         <div className="flex flex-wrap items-center gap-2 lg:col-span-4">
           <button
             type="button"
-            onClick={() => {
-              if (secondsLeft === 0) {
-                setSecondsLeft(60);
-                setRunning(true);
-              } else {
-                setRunning((prev) => !prev);
-              }
-            }}
+            onClick={onToggleTimer}
             className="flex h-12 items-center gap-2 rounded-xl border border-white/15 bg-white/8 px-4 text-sm font-semibold text-stone-100 hover:bg-white/12"
           >
             {running ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
@@ -156,7 +96,7 @@ export function DayDiscussionScreen({
           </button>
           <button
             type="button"
-            onClick={() => setSecondsLeft((prev) => Math.max(0, prev - 30))}
+            onClick={() => onAdjustTimer(-30)}
             className="flex h-12 items-center gap-1 rounded-xl border border-white/12 bg-white/5 px-3 text-xs font-medium text-stone-200"
           >
             <Minus className="h-3.5 w-3.5" />
@@ -164,7 +104,7 @@ export function DayDiscussionScreen({
           </button>
           <button
             type="button"
-            onClick={() => setSecondsLeft((prev) => Math.min(1800, prev + 60))}
+            onClick={() => onAdjustTimer(60)}
             className="flex h-12 items-center gap-1 rounded-xl border border-white/12 bg-white/5 px-3 text-xs font-medium text-stone-200"
           >
             <Plus className="h-3.5 w-3.5" />

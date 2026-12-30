@@ -1,4 +1,5 @@
-import { BookOpen, Home, Moon, RotateCcw, Volume2, VolumeX } from "lucide-react";
+import { BookOpen, Home, Lock, Monitor, Moon, RotateCcw, Volume2, VolumeX } from "lucide-react";
+import type { HostLiveSyncState } from "../hooks/useHostLiveSync.ts";
 
 interface HeaderBarProps {
   readonly villageTitle: string;
@@ -7,6 +8,8 @@ interface HeaderBarProps {
   readonly muted: boolean;
   readonly canUndo: boolean;
   readonly showGameActions: boolean;
+  readonly liveSync: HostLiveSyncState;
+  readonly onOpenLiveSync: () => void;
   readonly onToggleMute: () => void;
   readonly onOpenRules: () => void;
   readonly onUndo: () => void;
@@ -20,11 +23,15 @@ export function HeaderBar({
   muted,
   canUndo,
   showGameActions,
+  liveSync,
+  onOpenLiveSync,
   onToggleMute,
   onOpenRules,
   onUndo,
   onReturnSetup,
 }: HeaderBarProps) {
+  const isLiveActive = liveSync.status !== "off";
+
   return (
     <header
       className={`sticky top-0 z-30 flex items-center justify-between gap-3 border-b px-4 py-2.5 backdrop-blur-md ${
@@ -44,6 +51,29 @@ export function HeaderBar({
       </div>
 
       <div className="flex shrink-0 items-center gap-1.5">
+        {(isLiveActive || !isPrivateMode) && (
+          <button
+            type="button"
+            onClick={onOpenLiveSync}
+            aria-label="PC管理者ビュー連携"
+            className={`flex h-10 items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition active:scale-95 ${
+              isLiveActive
+                ? liveSync.locked
+                  ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-100"
+                  : "border-amber-300/40 bg-amber-300/15 text-amber-100"
+                : "border-white/12 bg-white/5 text-stone-200 hover:bg-white/10"
+            }`}
+          >
+            {isLiveActive && liveSync.locked ? (
+              <Lock className="h-3.5 w-3.5" />
+            ) : (
+              <Monitor className="h-4 w-4" />
+            )}
+            <span className="tabular-nums">
+              {isLiveActive ? `PC ${liveSync.adminCount}台` : "PC連携"}
+            </span>
+          </button>
+        )}
         {showGameActions && canUndo && (
           <button
             type="button"

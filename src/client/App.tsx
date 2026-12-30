@@ -1,15 +1,20 @@
 import { useCallback, useEffect, useState } from "react";
 import { applyGameAction, createMatch, getActivePassPlayer } from "../shared/game/index.ts";
 import type { AnyGameAction, GameState, SetupConfig } from "../shared/game/index.ts";
+import type { AdminRemoteCommand } from "../shared/live/index.ts";
 import { soundscape } from "./audio/soundscape.ts";
+import { useDiscussionTimer } from "./hooks/useDiscussionTimer.ts";
+import { useHostLiveSync } from "./hooks/useHostLiveSync.ts";
 import { useWakeLock } from "./hooks/useWakeLock.ts";
 import { loadMutedPreference, loadSavedSetup, saveMutedPreference, saveSetup } from "./storage.ts";
+import { AdminConsoleScreen } from "./ui/AdminConsoleScreen.tsx";
 import { ChronicleViewerScreen } from "./ui/ChronicleViewerScreen.tsx";
 import { DawnBriefingScreen } from "./ui/DawnBriefingScreen.tsx";
 import { DayDiscussionScreen } from "./ui/DayDiscussionScreen.tsx";
 import { GameOverScreen } from "./ui/GameOverScreen.tsx";
 import { HandoffGateScreen } from "./ui/HandoffGateScreen.tsx";
 import { HeaderBar } from "./ui/HeaderBar.tsx";
+import { LiveSyncModal } from "./ui/LiveSyncModal.tsx";
 import { NightIntroScreen } from "./ui/NightIntroScreen.tsx";
 import { PrivateTurnScreen } from "./ui/PrivateTurnScreen.tsx";
 import { RulesDrawerModal } from "./ui/RulesDrawerModal.tsx";
@@ -25,6 +30,23 @@ function readChronicleIdFromUrl(): string | null {
   }
   const value = new URLSearchParams(window.location.search).get("chronicle");
   return value !== null && value.length > 0 ? value : null;
+}
+
+function readAdminEntryFromUrl(): { readonly active: boolean; readonly code: string | null } {
+  if (typeof window === "undefined") {
+    return { active: false, code: null };
+  }
+  const params = new URLSearchParams(window.location.search);
+  const pathIsAdmin = window.location.pathname === "/admin";
+  const adminParam = params.get("admin");
+  const codeParam = params.get("code");
+  if (pathIsAdmin) {
+    return { active: true, code: codeParam };
+  }
+  if (adminParam !== null) {
+    return { active: true, code: adminParam.length > 0 ? adminParam : codeParam };
+  }
+  return { active: false, code: null };
 }
 
 function phaseBadge(state: GameState | null, sharedChronicleId: string | null): string {
@@ -57,11 +79,16 @@ function phaseBadge(state: GameState | null, sharedChronicleId: string | null): 
 }
 
 export function App() {
+  const [adminEntry, setAdminEntry] = useState<{
+    readonly active: boolean;
+    readonly code: string | null;
+  }>(() => readAdminEntryFromUrl());
   const [setup, setSetup] = useState<SetupConfig>(() => loadSavedSetup());
   const [gameState, setGameState] = useState<GameState | null>(null);
   const [history, setHistory] = useState<Array<GameState>>([]);
   const [muted, setMuted] = useState<boolean>(() => loadMutedPreference());
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [liveSyncOpen, setLiveSyncOpen] = useState(false);
   const [errorToast, setErrorToast] = useState<string | null>(null);
   const [sharedChronicleId, setSharedChronicleId] = useState<string | null>(() =>
     readChronicleIdFromUrl(),
@@ -83,30 +110,27 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [errorToast]);
 
-  const activeGame = gameState !== null && gameState.phase.kind !== "game_over";
+  const activeGame =
+    !adminEntry.active && gameState !== null && gameState.phase.kind !== "game_over";
   useWakeLock(activeGame);
 
-  const isPrivateMode =
-    gameState !== null &&
-    (gameState.phase.kind === "role_reveal" ||
-      gameState.phase.kind === "night_action" ||
-      (gameState.phase.kind === "day_voting" && gameState.rules.votingMode === "secret_pass"));
+  const timerController = useDiscussionTimer(gameState);
 
-  const dispatch = useCallback(
-    (action: AnyGameAction, pushUndo = true) => {
-      if (gameState === null) {
-        return;
+  const dispatch = useCallback((action: AnyGameAction, pushUndo = true) => {
+    setGameState((current) => {
+      if (current === null) {
+        return current;
       }
-      const result = applyGameAction(gameState, action);
+      const result = applyGameAction(current, action);
       if (!result.ok) {
         setErrorToast(result.error ?? "操作を実行できませんでした。");
-        return;
+        return current;
       }
       if (pushUndo && action.type !== "UPDATE_PUBLIC_NOTE") {
-        setHistory((prev) => [...prev.slice(-(MAX_UNDO_HISTORY - 1)), gameState]);
+        setHistory((prev) => [...prev.slice(-(MAX_UNDO_HISTORY - 1)), current]);
       }
 
-      const prevKind = gameState.phase.kind;
+      const prevKind = current.phase.kind;
       const nextKind = result.state.phase.kind;
       if (action.type === "UNLOCK_CURRENT_PLAYER") {
         soundscape.play("unlock");
@@ -130,10 +154,71 @@ export function App() {
           soundscape.play("victory");
         }
       }
-      setGameState(result.state);
+      return result.state;
+    });
+  }, []);
+
+  const handleRemoteCommand = useCallback(
+    (command: AdminRemoteCommand) => {
+      switch (command.kind) {
+        case "timer_toggle":
+          timerController.toggle();
+          break;
+        case "timer_adjust":
+          timerController.adjust(command.deltaSeconds);
+          break;
+        case "timer_reset":
+          timerController.reset();
+          break;
+        case "update_public_note":
+          dispatch(
+            {
+              type: "UPDATE_PUBLIC_NOTE",
+              playerId: command.playerId,
+              note: command.note,
+            },
+            false,
+          );
+          break;
+        case "set_lock":
+          break;
+      }
     },
-    [gameState],
+    [dispatch, timerController],
   );
+
+  const liveSync = useHostLiveSync({
+    setup,
+    gameState,
+    timer: timerController.timer,
+    onRemoteCommand: handleRemoteCommand,
+  });
+
+  if (adminEntry.active) {
+    return (
+      <AdminConsoleScreen
+        initialCode={adminEntry.code}
+        onExit={() => {
+          if (typeof window !== "undefined") {
+            const url = new URL(window.location.href);
+            if (url.pathname === "/admin") {
+              url.pathname = "/";
+            }
+            url.searchParams.delete("admin");
+            url.searchParams.delete("code");
+            window.history.replaceState({}, "", url.toString());
+          }
+          setAdminEntry({ active: false, code: null });
+        }}
+      />
+    );
+  }
+
+  const isPrivateMode =
+    gameState !== null &&
+    (gameState.phase.kind === "role_reveal" ||
+      gameState.phase.kind === "night_action" ||
+      (gameState.phase.kind === "day_voting" && gameState.rules.votingMode === "secret_pass"));
 
   const handleStartMatch = (): void => {
     try {
@@ -199,6 +284,8 @@ export function App() {
         muted={muted}
         canUndo={history.length > 0 && gameState?.phase.kind !== "game_over"}
         showGameActions={gameState !== null && sharedChronicleId === null}
+        liveSync={liveSync.syncState}
+        onOpenLiveSync={() => setLiveSyncOpen(true)}
         onToggleMute={handleToggleMute}
         onOpenRules={() => setRulesOpen(true)}
         onUndo={handleUndo}
@@ -213,6 +300,14 @@ export function App() {
           onChange={setSetup}
           onStart={handleStartMatch}
           onOpenRules={() => setRulesOpen(true)}
+          onOpenAdminConsole={() => {
+            if (typeof window !== "undefined") {
+              const url = new URL(window.location.href);
+              url.pathname = "/admin";
+              window.history.replaceState({}, "", url.toString());
+            }
+            setAdminEntry({ active: true, code: null });
+          }}
         />
       ) : gameState.phase.kind === "role_reveal" && activePassPlayer !== null ? (
         gameState.phase.unlocked ? (
@@ -250,6 +345,10 @@ export function App() {
         <DayDiscussionScreen
           key={`discuss-${gameState.phase.day}`}
           state={gameState}
+          secondsLeft={timerController.timer?.remainingSeconds ?? gameState.phase.durationSeconds}
+          running={timerController.timer?.running ?? true}
+          onToggleTimer={timerController.toggle}
+          onAdjustTimer={timerController.adjust}
           onUpdateNote={(playerId, note) =>
             dispatch({ type: "UPDATE_PUBLIC_NOTE", playerId, note }, false)
           }
@@ -317,6 +416,17 @@ export function App() {
         open={rulesOpen}
         roleCounts={gameState?.roleCounts ?? setup.roleCounts}
         onClose={() => setRulesOpen(false)}
+      />
+
+      <LiveSyncModal
+        open={liveSyncOpen}
+        isGameInProgress={activeGame}
+        syncState={liveSync.syncState}
+        onStart={() => void liveSync.startSession()}
+        onStop={liveSync.stopSession}
+        onSetLocked={liveSync.setLocked}
+        onRevokeAdmins={liveSync.revokeAdmins}
+        onClose={() => setLiveSyncOpen(false)}
       />
 
       {errorToast !== null && (
