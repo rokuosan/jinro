@@ -5,12 +5,78 @@ import {
   CreateChronicleRequestSchema,
   VILLAGE_PRESETS,
 } from "../shared/game/index.ts";
+import { ROOM_CODE_ALPHABET, RoomCodeSchema } from "../shared/live/index.ts";
 import { ChronicleVault } from "./chronicle-vault.ts";
+import { LiveRoomVault } from "./live-room.ts";
 import { errorResponse, jsonResponse } from "./responses.ts";
 
-export { ChronicleVault };
+export { ChronicleVault, LiveRoomVault };
 
 const MAX_CHRONICLE_BYTES = 256 * 1024;
+const MAX_ROOM_BODY_BYTES = 4 * 1024;
+
+function generateRoomCode(): string {
+  const bytes = new Uint8Array(6);
+  crypto.getRandomValues(bytes);
+  let out = "";
+  for (const byte of bytes) {
+    out += ROOM_CODE_ALPHABET.charAt(byte % ROOM_CODE_ALPHABET.length);
+  }
+  return out;
+}
+
+async function handleCreateRoom(): Promise<Response> {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const roomCode = generateRoomCode();
+    const vault = env.LIVE_ROOM_VAULT.getByName(roomCode);
+    const res = await vault.fetch(
+      new Request("https://live-room/init", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ roomCode }),
+      }),
+    );
+    if (res.status !== 409) {
+      return res;
+    }
+  }
+  return errorResponse(503, "ROOM_ALLOCATION_FAILED", "ルームの発行に失敗しました。再試行してください。");
+}
+
+async function handleRoomRoute(request: Request, pathname: string): Promise<Response> {
+  const segments = pathname.slice("/api/rooms/".length).split("/");
+  const rawCode = segments[0] ?? "";
+  const action = segments[1] ?? "";
+  const parsedCode = v.safeParse(RoomCodeSchema, rawCode);
+  if (!parsedCode.success) {
+    return errorResponse(400, "INVALID_ROOM_CODE", "ルームコードは6桁の英数字です。");
+  }
+  const vault = env.LIVE_ROOM_VAULT.getByName(parsedCode.output);
+
+  if (action === "info" && request.method === "GET") {
+    return vault.fetch(new Request("https://live-room/info"));
+  }
+
+  if (action === "join" && request.method === "POST") {
+    const rawText = await request.text();
+    if (new TextEncoder().encode(rawText).byteLength > MAX_ROOM_BODY_BYTES) {
+      return errorResponse(413, "PAYLOAD_TOO_LARGE", "リクエストが大きすぎます。");
+    }
+    return vault.fetch(
+      new Request("https://live-room/join", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: rawText,
+      }),
+    );
+  }
+
+  if (action === "ws" && request.method === "GET") {
+    return vault.fetch(request);
+  }
+
+  return errorResponse(404, "NOT_FOUND", `Room endpoint not found: ${request.method} ${pathname}`);
+}
 
 function formatValibotIssues(
   issues: ReadonlyArray<v.BaseIssue<unknown>>,
@@ -126,6 +192,30 @@ export default {
           error instanceof Error ? error.message : String(error),
         );
         return errorResponse(500, "INTERNAL_ERROR", "感想戦ログの読み込みに失敗しました。");
+      }
+    }
+
+    if (pathname === "/api/rooms" && request.method === "POST") {
+      try {
+        return await handleCreateRoom();
+      } catch (error: unknown) {
+        console.error(
+          "Failed to create live room:",
+          error instanceof Error ? error.message : String(error),
+        );
+        return errorResponse(500, "INTERNAL_ERROR", "ライブ連携ルームの作成に失敗しました。");
+      }
+    }
+
+    if (pathname.startsWith("/api/rooms/")) {
+      try {
+        return await handleRoomRoute(request, pathname);
+      } catch (error: unknown) {
+        console.error(
+          "Failed to handle live room request:",
+          error instanceof Error ? error.message : String(error),
+        );
+        return errorResponse(500, "INTERNAL_ERROR", "ライブ連携の処理に失敗しました。");
       }
     }
 

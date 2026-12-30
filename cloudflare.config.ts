@@ -15,12 +15,17 @@ export default defineConfig({
     },
     exports: {
       ChronicleVault: exports.durableObject({ storage: "sqlite" }),
+      LiveRoomVault: exports.durableObject({ storage: "sqlite" }),
     },
     env: {
       APP_NAME: bindings.text("月影人狼 — Tsukikage Jinro"),
       CHRONICLE_VAULT: bindings.durableObject({
         worker: "jinro",
         exportName: "ChronicleVault",
+      }),
+      LIVE_ROOM_VAULT: bindings.durableObject({
+        worker: "jinro",
+        exportName: "LiveRoomVault",
       }),
     },
   },
