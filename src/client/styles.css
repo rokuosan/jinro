@@ -1,0 +1,97 @@
+@import "tailwindcss";
+
+@theme {
+  --color-obsidian: #080a0f;
+  --color-ink: #0d1119;
+  --color-slate-surface: #121723;
+  --color-slate-elevated: #181f2f;
+  --color-moon: #f2cf84;
+  --color-moon-deep: #c9973b;
+  --color-crimson: #e05a65;
+  --color-jade: #5cc49b;
+  --color-fox: #d8a2e8;
+  --font-display: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", "Times New Roman", serif;
+  --font-sans:
+    "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", sans-serif;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100dvh;
+    background-color: #080a0f;
+    color: #f3f1ec;
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+  }
+
+  button,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+}
+
+.public-moon-bg {
+  background:
+    radial-gradient(circle at 18% 12%, rgba(242, 207, 132, 0.11), transparent 40%),
+    radial-gradient(circle at 86% 18%, rgba(92, 136, 196, 0.1), transparent 42%),
+    radial-gradient(circle at 50% 100%, rgba(168, 92, 108, 0.06), transparent 48%), #080a0f;
+}
+
+.public-dawn-bg {
+  background:
+    radial-gradient(circle at 50% 8%, rgba(244, 198, 122, 0.18), transparent 48%),
+    radial-gradient(circle at 82% 85%, rgba(212, 124, 98, 0.09), transparent 44%), #090b10;
+}
+
+.public-night-bg {
+  background:
+    radial-gradient(circle at 50% 16%, rgba(108, 128, 186, 0.16), transparent 46%),
+    radial-gradient(circle at 20% 88%, rgba(86, 68, 140, 0.1), transparent 44%), #07090e;
+}
+
+.safe-area-pad {
+  padding-top: max(env(safe-area-inset-top), 0.75rem);
+  padding-bottom: max(env(safe-area-inset-bottom), 1rem);
+  padding-left: max(env(safe-area-inset-left), 1rem);
+  padding-right: max(env(safe-area-inset-right), 1rem);
+}
+
+.tarot-card {
+  background: linear-gradient(165deg, rgba(25, 31, 46, 0.96), rgba(13, 16, 25, 0.98));
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+@keyframes gentle-pulse {
+  0%,
+  100% {
+    opacity: 0.65;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.animate-gentle-pulse {
+  animation: gentle-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes card-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-card-rise {
+  animation: card-rise 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
