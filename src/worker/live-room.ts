@@ -120,7 +120,10 @@ export class LiveRoomVault extends DurableObject {
       snapshot.stage.timer.running &&
       meta.snapshot_saved_at_ms !== null
     ) {
-      const elapsedSeconds = Math.max(0, Math.floor((Date.now() - meta.snapshot_saved_at_ms) / 1000));
+      const elapsedSeconds = Math.max(
+        0,
+        Math.floor((Date.now() - meta.snapshot_saved_at_ms) / 1000),
+      );
       return {
         ...snapshot,
         stage: {
@@ -154,10 +157,13 @@ export class LiveRoomVault extends DurableObject {
     return count;
   }
 
-  private broadcast(tag: "host" | "admin" | "all", message: ServerToClientMessage, excludeWs?: WebSocket): void {
+  private broadcast(
+    tag: "host" | "admin" | "all",
+    message: ServerToClientMessage,
+    excludeWs?: WebSocket,
+  ): void {
     const serialized = JSON.stringify(message);
-    const sockets =
-      tag === "all" ? this.ctx.getWebSockets() : this.ctx.getWebSockets(tag);
+    const sockets = tag === "all" ? this.ctx.getWebSockets() : this.ctx.getWebSockets(tag);
     for (const socket of sockets) {
       if (excludeWs !== undefined && socket === excludeWs) {
         continue;

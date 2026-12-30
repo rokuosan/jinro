@@ -35,7 +35,7 @@ export function formatRoomCode(code: string): string {
 const IdSchema = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(64));
 const NameSchema = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(32));
 const LabelSchema = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(120));
-const NonNegIntSchema = v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(10000));
+const NonNegIntSchema = v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(10_000));
 const IsoSchema = v.pipe(v.string(), v.minLength(10), v.maxLength(64));
 
 export const RoomCodeSchema = v.pipe(

@@ -1,8 +1,4 @@
-import {
-  ROLE_DEFINITIONS,
-  buildMatchChronicle,
-  getActivePassPlayer,
-} from "../game/index.ts";
+import { ROLE_DEFINITIONS, buildMatchChronicle, getActivePassPlayer } from "../game/index.ts";
 import type { GameState, Player, SetupConfig, VoteBallot, VoteTallyEntry } from "../game/index.ts";
 import type {
   LiveActiveTurn,

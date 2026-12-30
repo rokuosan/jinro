@@ -40,7 +40,11 @@ async function handleCreateRoom(): Promise<Response> {
       return res;
     }
   }
-  return errorResponse(503, "ROOM_ALLOCATION_FAILED", "ルームの発行に失敗しました。再試行してください。");
+  return errorResponse(
+    503,
+    "ROOM_ALLOCATION_FAILED",
+    "ルームの発行に失敗しました。再試行してください。",
+  );
 }
 
 async function handleRoomRoute(request: Request, pathname: string): Promise<Response> {

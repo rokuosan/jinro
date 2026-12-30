@@ -41,21 +41,19 @@ async function readNextServerMessage(ws: WebSocket): Promise<ServerToClientMessa
   });
 }
 
-async function readUntilType<T extends ServerToClientMessage["type"]>(
+async function readMatching<T>(
   ws: WebSocket,
-  expectedType: T,
-  predicate?: (msg: Extract<ServerToClientMessage, { type: T }>) => boolean,
-): Promise<Extract<ServerToClientMessage, { type: T }>> {
+  select: (msg: ServerToClientMessage) => T | undefined,
+  label: string,
+): Promise<T> {
   for (let i = 0; i < 10; i += 1) {
     const msg = await readNextServerMessage(ws);
-    if (msg.type === expectedType) {
-      const typed = msg as Extract<ServerToClientMessage, { type: T }>;
-      if (predicate === undefined || predicate(typed)) {
-        return typed;
-      }
+    const matched = select(msg);
+    if (matched !== undefined) {
+      return matched;
     }
   }
-  throw new Error(`Did not receive expected message type: ${expectedType}`);
+  throw new Error(`Did not receive expected message: ${label}`);
 }
 
 describe("live room protocol and snapshot builder", () => {
@@ -163,7 +161,11 @@ describe("LiveRoomVault Durable Object and WebSocket sync", () => {
 
     const infoRes = await SELF.fetch(`https://example.com/api/rooms/${created.roomCode}/info`);
     expect(infoRes.status).toBe(200);
-    const info = await infoRes.json<{ locked: boolean; adminCount: number; hostConnected: boolean }>();
+    const info = await infoRes.json<{
+      locked: boolean;
+      adminCount: number;
+      hostConnected: boolean;
+    }>();
     expect(info.locked).toBe(false);
     expect(info.adminCount).toBe(0);
 
@@ -186,7 +188,11 @@ describe("LiveRoomVault Durable Object and WebSocket sync", () => {
       return;
     }
     hostWs.accept();
-    const hostReady = await readUntilType(hostWs, "host_ready");
+    const hostReady = await readMatching(
+      hostWs,
+      (msg) => (msg.type === "host_ready" ? msg : undefined),
+      "host_ready",
+    );
     expect(hostReady.roomCode).toBe(created.roomCode);
 
     // Admin joins and gets viewerToken
@@ -211,7 +217,11 @@ describe("LiveRoomVault Durable Object and WebSocket sync", () => {
       return;
     }
     adminWs.accept();
-    const adminWelcome = await readUntilType(adminWs, "admin_welcome");
+    const adminWelcome = await readMatching(
+      adminWs,
+      (msg) => (msg.type === "admin_welcome" ? msg : undefined),
+      "admin_welcome",
+    );
     expect(adminWelcome.adminCount).toBe(1);
 
     // Host pushes snapshot -> Admin receives snapshot
@@ -235,13 +245,21 @@ describe("LiveRoomVault Durable Object and WebSocket sync", () => {
       now: "2026-12-30T00:00:00.000Z",
     });
 
-    const adminSnapshotPromise = readUntilType(adminWs, "snapshot");
+    const adminSnapshotPromise = readMatching(
+      adminWs,
+      (msg) => (msg.type === "snapshot" ? msg : undefined),
+      "snapshot",
+    );
     hostWs.send(JSON.stringify({ type: "host_sync", snapshot }));
     const received = await adminSnapshotPromise;
     expect(received.snapshot.villageTitle).toBe("同期村");
 
     // Admin locks room via command
-    const lockedPresencePromise = readUntilType(hostWs, "presence", (msg) => msg.locked === true);
+    const lockedPresencePromise = readMatching(
+      hostWs,
+      (msg) => (msg.type === "presence" && msg.locked ? msg : undefined),
+      "presence(locked=true)",
+    );
     adminWs.send(
       JSON.stringify({ type: "admin_command", command: { kind: "set_lock", locked: true } }),
     );
@@ -268,7 +286,11 @@ describe("LiveRoomVault Durable Object and WebSocket sync", () => {
     expect(reconnectJoin.status).toBe(200);
 
     // Admin sends remote timer_adjust command -> host receives it
-    const hostCmdPromise = readUntilType(hostWs, "admin_command");
+    const hostCmdPromise = readMatching(
+      hostWs,
+      (msg) => (msg.type === "admin_command" ? msg : undefined),
+      "admin_command",
+    );
     adminWs.send(
       JSON.stringify({
         type: "admin_command",
@@ -282,7 +304,11 @@ describe("LiveRoomVault Durable Object and WebSocket sync", () => {
     }
 
     // Host revokes all admins -> previous viewerToken is rejected while locked
-    const zeroAdminPromise = readUntilType(hostWs, "presence", (msg) => msg.adminCount === 0);
+    const zeroAdminPromise = readMatching(
+      hostWs,
+      (msg) => (msg.type === "presence" && msg.adminCount === 0 ? msg : undefined),
+      "presence(adminCount=0)",
+    );
     hostWs.send(JSON.stringify({ type: "host_revoke_admins" }));
     const zeroAdmin = await zeroAdminPromise;
     expect(zeroAdmin.adminCount).toBe(0);
