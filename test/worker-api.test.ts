@@ -52,9 +52,12 @@ function createFinishedChronicle(): MatchChronicle {
 }
 
 describe("worker API and ChronicleVault Durable Object", () => {
-  it("returns health metadata and curated village presets", async () => {
+  it("returns health metadata with security headers and curated village presets", async () => {
     const healthRes = await SELF.fetch("https://example.com/api/health");
     expect(healthRes.status).toBe(200);
+    expect(healthRes.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(healthRes.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
+    expect(healthRes.headers.get("cache-control")).toBe("no-store");
     const healthBody = await healthRes.json<{ ok: boolean; service: string }>();
     expect(healthBody.ok).toBe(true);
     expect(healthBody.service).toBe("月影人狼 — Tsukikage Jinro");
@@ -64,6 +67,10 @@ describe("worker API and ChronicleVault Durable Object", () => {
     const presetsBody = await presetsRes.json<{ ok: boolean; presets: Array<unknown> }>();
     expect(presetsBody.ok).toBe(true);
     expect(presetsBody.presets.length).toBeGreaterThanOrEqual(8);
+
+    const notFoundRes = await SELF.fetch("https://example.com/api/does-not-exist");
+    expect(notFoundRes.status).toBe(404);
+    expect(notFoundRes.headers.get("x-content-type-options")).toBe("nosniff");
   });
 
   it("persists a match chronicle and increments views on subsequent reads", async () => {

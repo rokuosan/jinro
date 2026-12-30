@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { Hono } from "hono";
 import * as v from "valibot";
 import {
   ChronicleIdSchema,
@@ -6,7 +7,7 @@ import {
   parseMatchChronicle,
 } from "../shared/game/index.ts";
 import type { MatchChronicle } from "../shared/game/index.ts";
-import { errorResponse, jsonResponse } from "./responses.ts";
+import { apiError, configureHonoApp, validateJson } from "./http.ts";
 
 export interface StoredChronicleMeta {
   readonly id: string;
@@ -34,6 +35,8 @@ function generateChronicleId(length = 10): string {
 }
 
 export class ChronicleVault extends DurableObject {
+  private readonly app: Hono;
+
   constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
     super(ctx, env);
     this.ctx.storage.sql.exec(`
@@ -48,6 +51,51 @@ export class ChronicleVault extends DurableObject {
         views INTEGER NOT NULL DEFAULT 0
       );
     `);
+    this.app = this.createApp();
+  }
+
+  private createApp(): Hono {
+    const app = new Hono();
+    configureHonoApp(app, "感想戦ログの処理に失敗しました。");
+
+    app.post(
+      "/chronicles",
+      validateJson(CreateChronicleRequestSchema, "感想戦データの形式が不正です。"),
+      (c) => {
+        const body = c.req.valid("json");
+        const saved = this.saveChronicle(body.chronicle);
+        return c.json(
+          {
+            ok: true,
+            id: saved.id,
+            sharePath: `/?chronicle=${saved.id}`,
+            villageTitle: saved.villageTitle,
+            createdAt: saved.createdAt,
+          },
+          201,
+        );
+      },
+    );
+
+    app.get("/chronicles/:id", (c) => {
+      const parsedId = v.safeParse(ChronicleIdSchema, c.req.param("id"));
+      if (!parsedId.success) {
+        return apiError(c, 400, "INVALID_CHRONICLE_ID", "感想戦IDの形式が不正です。");
+      }
+      const record = this.getChronicle(parsedId.output);
+      if (record === null) {
+        return apiError(c, 404, "CHRONICLE_NOT_FOUND", "指定された感想戦ログが見つかりません。");
+      }
+      return c.json({
+        ok: true,
+        id: record.id,
+        chronicle: record.chronicle,
+        createdAt: record.createdAt,
+        views: record.views,
+      });
+    });
+
+    return app;
   }
 
   saveChronicle(chronicle: MatchChronicle): StoredChronicleMeta {
@@ -119,46 +167,7 @@ export class ChronicleVault extends DurableObject {
     };
   }
 
-  override async fetch(request: Request): Promise<Response> {
-    const url = new URL(request.url);
-    if (url.pathname === "/chronicles" && request.method === "POST") {
-      const body: unknown = await request.json();
-      const parsed = v.safeParse(CreateChronicleRequestSchema, body);
-      if (!parsed.success) {
-        return errorResponse(400, "VALIDATION_FAILED", "感想戦データの形式が不正です。");
-      }
-      const saved = this.saveChronicle(parsed.output.chronicle);
-      return jsonResponse(
-        {
-          ok: true,
-          id: saved.id,
-          sharePath: `/?chronicle=${saved.id}`,
-          villageTitle: saved.villageTitle,
-          createdAt: saved.createdAt,
-        },
-        201,
-      );
-    }
-
-    if (url.pathname.startsWith("/chronicles/") && request.method === "GET") {
-      const rawId = url.pathname.slice("/chronicles/".length);
-      const parsedId = v.safeParse(ChronicleIdSchema, rawId);
-      if (!parsedId.success) {
-        return errorResponse(400, "INVALID_CHRONICLE_ID", "感想戦IDの形式が不正です。");
-      }
-      const record = this.getChronicle(parsedId.output);
-      if (record === null) {
-        return errorResponse(404, "CHRONICLE_NOT_FOUND", "指定された感想戦ログが見つかりません。");
-      }
-      return jsonResponse({
-        ok: true,
-        id: record.id,
-        chronicle: record.chronicle,
-        createdAt: record.createdAt,
-        views: record.views,
-      });
-    }
-
-    return errorResponse(404, "NOT_FOUND", "Vault endpoint not found.");
+  override fetch(request: Request): Response | Promise<Response> {
+    return this.app.fetch(request);
   }
 }

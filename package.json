@@ -15,6 +15,7 @@
     "test": "cf workers types && vp test run"
   },
   "dependencies": {
+    "hono": "5.0.6",
     "lucide-react": "1.96.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",

@@ -34,7 +34,7 @@ Cloudflare Workers と SQLite Durable Object (`ChronicleVault`) 上で動作し�
 - **ランタイム / デプロイ**: Node.js `26.15.0` + Cloudflare `cf` CLI `1.4.0` + `cloudflare.config.ts`
 - **フロントエンド**: React 19, Tailwind CSS v4, lucide-react, uqr
 - **スキーマ検証**: Valibot `1.6.0`
-- **バックエンド**: Cloudflare Workers + SQLite Durable Object (`ChronicleVault`)
+- **バックエンド**: Cloudflare Workers + Hono `5.0.6` + SQLite Durable Objects (`ChronicleVault` / `LiveRoomVault`)
 
 ## コマンド
 

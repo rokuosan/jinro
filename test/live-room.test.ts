@@ -169,6 +169,12 @@ describe("LiveRoomVault Durable Object and WebSocket sync", () => {
     expect(info.locked).toBe(false);
     expect(info.adminCount).toBe(0);
 
+    // Non-WebSocket request rejected with 426
+    const nonWsRes = await SELF.fetch(
+      `https://example.com/api/rooms/${created.roomCode}/ws?role=host&token=${created.hostToken}`,
+    );
+    expect(nonWsRes.status).toBe(426);
+
     // Bad host token rejected
     const badHostWs = await SELF.fetch(
       `https://example.com/api/rooms/${created.roomCode}/ws?role=host&token=invalid_token_123456789012345678`,

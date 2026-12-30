@@ -1,4 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
+import { Hono } from "hono";
+import type { Context } from "hono";
 import * as v from "valibot";
 import {
   AdminClientMessageSchema,
@@ -9,7 +11,7 @@ import {
   LiveTokenSchema,
 } from "../shared/live/index.ts";
 import type { LiveRoomSnapshot, ServerToClientMessage } from "../shared/live/index.ts";
-import { errorResponse, jsonResponse } from "./responses.ts";
+import { apiError, configureHonoApp, validateJson } from "./http.ts";
 
 const ROOM_TTL_MS = 12 * 60 * 60 * 1000;
 const TOKEN_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-";
@@ -34,6 +36,8 @@ interface RoomMetaRow {
 }
 
 export class LiveRoomVault extends DurableObject {
+  private readonly app: Hono;
+
   constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
     super(ctx, env);
     this.ctx.storage.sql.exec(`
@@ -56,6 +60,170 @@ export class LiveRoomVault extends DurableObject {
     this.ctx.setWebSocketAutoResponse(
       new WebSocketRequestResponsePair('{"type":"ping"}', '{"type":"pong"}'),
     );
+    this.app = this.createApp();
+  }
+
+  private createApp(): Hono {
+    const app = new Hono();
+    configureHonoApp(app, "ライブ連携ルームの処理に失敗しました。");
+
+    app.post("/init", validateJson(InitRoomRequestSchema, "ルームコードが不正です。"), (c) => {
+      const body = c.req.valid("json");
+      const existing = this.getMeta();
+      const force = body.force === true;
+      if (existing !== null && !force) {
+        const ageMs = Date.now() - Date.parse(existing.created_at);
+        if (Number.isFinite(ageMs) && ageMs < ROOM_TTL_MS) {
+          return apiError(c, 409, "ROOM_EXISTS", "同じコードのルームが既に使用中です。");
+        }
+      }
+
+      const hostToken = generateToken(32);
+      const createdAt = new Date().toISOString();
+
+      this.closeAllSockets("host", 4000, "room_reset");
+      this.closeAllSockets("admin", 4000, "room_reset");
+      this.ctx.storage.sql.exec(`DELETE FROM approved_viewers`);
+      this.ctx.storage.sql.exec(`DELETE FROM room_meta`);
+      this.ctx.storage.sql.exec(
+        `INSERT INTO room_meta (singleton, room_code, host_token, locked, snapshot_json, snapshot_saved_at_ms, created_at) VALUES (1, ?, ?, 0, NULL, NULL, ?)`,
+        body.roomCode,
+        hostToken,
+        createdAt,
+      );
+
+      return c.json(
+        {
+          ok: true,
+          roomCode: body.roomCode,
+          hostToken,
+        },
+        201,
+      );
+    });
+
+    app.get("/info", (c) => {
+      const meta = this.getMeta();
+      if (meta === null) {
+        return apiError(c, 404, "ROOM_NOT_FOUND", "指定されたルームが見つかりません。");
+      }
+      return c.json({
+        ok: true,
+        roomCode: meta.room_code,
+        locked: meta.locked === 1,
+        adminCount: this.countActiveSockets("admin"),
+        hostConnected: this.countActiveSockets("host") > 0,
+      });
+    });
+
+    app.post(
+      "/join",
+      validateJson(JoinRoomRequestSchema, "接続リクエストの形式が不正です。"),
+      (c) => {
+        const meta = this.getMeta();
+        if (meta === null) {
+          return apiError(c, 404, "ROOM_NOT_FOUND", "指定されたルームが見つかりません。");
+        }
+
+        const incomingToken = c.req.valid("json").viewerToken;
+        if (incomingToken !== null && this.isViewerApproved(incomingToken)) {
+          return c.json({
+            ok: true,
+            roomCode: meta.room_code,
+            viewerToken: incomingToken,
+            locked: meta.locked === 1,
+          });
+        }
+
+        if (meta.locked === 1) {
+          return apiError(
+            c,
+            403,
+            "ROOM_LOCKED",
+            "このルームは新規接続がロックされています。iPad側でロックを解除してください。",
+          );
+        }
+
+        const newToken = generateToken(32);
+        this.ctx.storage.sql.exec(
+          `INSERT INTO approved_viewers (viewer_token, created_at) VALUES (?, ?)`,
+          newToken,
+          new Date().toISOString(),
+        );
+
+        return c.json({
+          ok: true,
+          roomCode: meta.room_code,
+          viewerToken: newToken,
+          locked: meta.locked === 1,
+        });
+      },
+    );
+
+    app.get("/ws", (c) => this.handleWebSocketUpgrade(c));
+    app.get("/api/rooms/:code/ws", (c) => this.handleWebSocketUpgrade(c));
+
+    return app;
+  }
+
+  private handleWebSocketUpgrade(c: Context): Response {
+    const upgradeHeader = c.req.header("upgrade");
+    if (upgradeHeader?.toLowerCase() !== "websocket") {
+      return apiError(c, 426, "UPGRADE_REQUIRED", "WebSocket 接続が必要です。");
+    }
+
+    const meta = this.getMeta();
+    if (meta === null) {
+      return apiError(c, 404, "ROOM_NOT_FOUND", "指定されたルームが見つかりません。");
+    }
+
+    const role = c.req.query("role");
+    const tokenRaw = c.req.query("token");
+    const parsedToken = v.safeParse(LiveTokenSchema, tokenRaw ?? "");
+    if (!parsedToken.success) {
+      return apiError(c, 401, "INVALID_TOKEN", "認証トークンが不正です。");
+    }
+
+    if (role === "host") {
+      if (parsedToken.output !== meta.host_token) {
+        return apiError(c, 401, "UNAUTHORIZED", "ホスト認証に失敗しました。");
+      }
+      const pair = new WebSocketPair();
+      const client = pair[0];
+      const server = pair[1];
+      this.ctx.acceptWebSocket(server, ["host"]);
+      this.sendJson(server, {
+        type: "host_ready",
+        roomCode: meta.room_code,
+        locked: meta.locked === 1,
+        adminCount: this.countActiveSockets("admin"),
+      });
+      this.broadcastPresence();
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
+    if (role === "admin") {
+      if (!this.isViewerApproved(parsedToken.output)) {
+        return apiError(c, 403, "FORBIDDEN", "接続権限がないか、解除されました。");
+      }
+      const pair = new WebSocketPair();
+      const client = pair[0];
+      const server = pair[1];
+      this.ctx.acceptWebSocket(server, ["admin"]);
+      this.sendJson(server, {
+        type: "admin_welcome",
+        roomCode: meta.room_code,
+        locked: meta.locked === 1,
+        hostConnected: this.countActiveSockets("host") > 0,
+        adminCount: this.countActiveSockets("admin"),
+        snapshot: this.loadAdjustedSnapshot(meta),
+      });
+      this.broadcast("host", { type: "request_sync" });
+      this.broadcastPresence();
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
+    return apiError(c, 400, "INVALID_ROLE", "role パラメータが不正です。");
   }
 
   private getMeta(): RoomMetaRow | null {
@@ -203,179 +371,8 @@ export class LiveRoomVault extends DurableObject {
     }
   }
 
-  override async fetch(request: Request): Promise<Response> {
-    const url = new URL(request.url);
-
-    if (url.pathname === "/init" && request.method === "POST") {
-      let body: unknown;
-      try {
-        body = await request.json();
-      } catch {
-        return errorResponse(400, "INVALID_JSON", "リクエスト形式が不正です。");
-      }
-      const parsed = v.safeParse(InitRoomRequestSchema, body);
-      if (!parsed.success) {
-        return errorResponse(400, "VALIDATION_FAILED", "ルームコードが不正です。");
-      }
-
-      const existing = this.getMeta();
-      const force = parsed.output.force === true;
-      if (existing !== null && !force) {
-        const ageMs = Date.now() - Date.parse(existing.created_at);
-        if (Number.isFinite(ageMs) && ageMs < ROOM_TTL_MS) {
-          return errorResponse(409, "ROOM_EXISTS", "同じコードのルームが既に使用中です。");
-        }
-      }
-
-      const hostToken = generateToken(32);
-      const createdAt = new Date().toISOString();
-
-      this.closeAllSockets("host", 4000, "room_reset");
-      this.closeAllSockets("admin", 4000, "room_reset");
-      this.ctx.storage.sql.exec(`DELETE FROM approved_viewers`);
-      this.ctx.storage.sql.exec(`DELETE FROM room_meta`);
-      this.ctx.storage.sql.exec(
-        `INSERT INTO room_meta (singleton, room_code, host_token, locked, snapshot_json, snapshot_saved_at_ms, created_at) VALUES (1, ?, ?, 0, NULL, NULL, ?)`,
-        parsed.output.roomCode,
-        hostToken,
-        createdAt,
-      );
-
-      return jsonResponse(
-        {
-          ok: true,
-          roomCode: parsed.output.roomCode,
-          hostToken,
-        },
-        201,
-      );
-    }
-
-    if (url.pathname === "/info" && request.method === "GET") {
-      const meta = this.getMeta();
-      if (meta === null) {
-        return errorResponse(404, "ROOM_NOT_FOUND", "指定されたルームが見つかりません。");
-      }
-      return jsonResponse({
-        ok: true,
-        roomCode: meta.room_code,
-        locked: meta.locked === 1,
-        adminCount: this.countActiveSockets("admin"),
-        hostConnected: this.countActiveSockets("host") > 0,
-      });
-    }
-
-    if (url.pathname === "/join" && request.method === "POST") {
-      const meta = this.getMeta();
-      if (meta === null) {
-        return errorResponse(404, "ROOM_NOT_FOUND", "指定されたルームが見つかりません。");
-      }
-
-      let body: unknown;
-      try {
-        body = await request.json();
-      } catch {
-        return errorResponse(400, "INVALID_JSON", "リクエスト形式が不正です。");
-      }
-      const parsed = v.safeParse(JoinRoomRequestSchema, body);
-      if (!parsed.success) {
-        return errorResponse(400, "VALIDATION_FAILED", "接続リクエストの形式が不正です。");
-      }
-
-      const incomingToken = parsed.output.viewerToken;
-      if (incomingToken !== null && this.isViewerApproved(incomingToken)) {
-        return jsonResponse({
-          ok: true,
-          roomCode: meta.room_code,
-          viewerToken: incomingToken,
-          locked: meta.locked === 1,
-        });
-      }
-
-      if (meta.locked === 1) {
-        return errorResponse(
-          403,
-          "ROOM_LOCKED",
-          "このルームは新規接続がロックされています。iPad側でロックを解除してください。",
-        );
-      }
-
-      const newToken = generateToken(32);
-      this.ctx.storage.sql.exec(
-        `INSERT INTO approved_viewers (viewer_token, created_at) VALUES (?, ?)`,
-        newToken,
-        new Date().toISOString(),
-      );
-
-      return jsonResponse({
-        ok: true,
-        roomCode: meta.room_code,
-        viewerToken: newToken,
-        locked: meta.locked === 1,
-      });
-    }
-
-    if (url.pathname.endsWith("/ws") && request.method === "GET") {
-      const upgradeHeader = request.headers.get("upgrade");
-      if (upgradeHeader?.toLowerCase() !== "websocket") {
-        return errorResponse(426, "UPGRADE_REQUIRED", "WebSocket 接続が必要です。");
-      }
-
-      const meta = this.getMeta();
-      if (meta === null) {
-        return errorResponse(404, "ROOM_NOT_FOUND", "指定されたルームが見つかりません。");
-      }
-
-      const role = url.searchParams.get("role");
-      const tokenRaw = url.searchParams.get("token");
-      const parsedToken = v.safeParse(LiveTokenSchema, tokenRaw ?? "");
-      if (!parsedToken.success) {
-        return errorResponse(401, "INVALID_TOKEN", "認証トークンが不正です。");
-      }
-
-      if (role === "host") {
-        if (parsedToken.output !== meta.host_token) {
-          return errorResponse(401, "UNAUTHORIZED", "ホスト認証に失敗しました。");
-        }
-        const pair = new WebSocketPair();
-        const client = pair[0];
-        const server = pair[1];
-        this.ctx.acceptWebSocket(server, ["host"]);
-        this.sendJson(server, {
-          type: "host_ready",
-          roomCode: meta.room_code,
-          locked: meta.locked === 1,
-          adminCount: this.countActiveSockets("admin"),
-        });
-        this.broadcastPresence();
-        return new Response(null, { status: 101, webSocket: client });
-      }
-
-      if (role === "admin") {
-        if (!this.isViewerApproved(parsedToken.output)) {
-          return errorResponse(403, "FORBIDDEN", "接続権限がないか、解除されました。");
-        }
-        const pair = new WebSocketPair();
-        const client = pair[0];
-        const server = pair[1];
-        this.ctx.acceptWebSocket(server, ["admin"]);
-        this.sendJson(server, {
-          type: "admin_welcome",
-          roomCode: meta.room_code,
-          locked: meta.locked === 1,
-          hostConnected: this.countActiveSockets("host") > 0,
-          adminCount: this.countActiveSockets("admin"),
-          snapshot: this.loadAdjustedSnapshot(meta),
-        });
-        this.broadcast("host", { type: "request_sync" });
-        this.broadcastPresence();
-        return new Response(null, { status: 101, webSocket: client });
-      }
-
-      return errorResponse(400, "INVALID_ROLE", "role パラメータが不正です。");
-    }
-
-    return errorResponse(404, "NOT_FOUND", "LiveRoomVault endpoint not found.");
+  override fetch(request: Request): Response | Promise<Response> {
+    return this.app.fetch(request);
   }
 
   override webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): void {
