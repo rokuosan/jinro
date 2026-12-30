@@ -19,6 +19,7 @@ import {
   ROLE_ORDER,
   VILLAGE_PRESETS,
   createPlayerDrafts,
+  formatPlaceholderPlayerName,
   recommendRoleCounts,
   validateSetup,
 } from "../../shared/game/index.ts";
@@ -107,7 +108,7 @@ export function SetupScreen({ setup, onChange, onStart, onOpenRules }: SetupScre
       ...setup.players,
       {
         id: `p-${idNum}`,
-        name: DEFAULT_PLAYER_NAMES[nextIndex] ?? `プレイヤー${nextIndex + 1}`,
+        name: "",
       },
     ];
     onChange({
@@ -145,7 +146,17 @@ export function SetupScreen({ setup, onChange, onStart, onOpenRules }: SetupScre
       ...setup,
       players: setup.players.map((draft, idx) => ({
         ...draft,
-        name: DEFAULT_PLAYER_NAMES[idx] ?? `プレイヤー${idx + 1}`,
+        name: DEFAULT_PLAYER_NAMES[idx] ?? formatPlaceholderPlayerName(idx),
+      })),
+    });
+  };
+
+  const clearNames = (): void => {
+    onChange({
+      ...setup,
+      players: setup.players.map((draft) => ({
+        ...draft,
+        name: "",
       })),
     });
   };
@@ -209,6 +220,13 @@ export function SetupScreen({ setup, onChange, onStart, onOpenRules }: SetupScre
               </button>
               <button
                 type="button"
+                onClick={clearNames}
+                className="h-9 rounded-lg border border-white/12 bg-white/5 px-2.5 text-xs text-stone-300 hover:bg-white/10"
+              >
+                クリア
+              </button>
+              <button
+                type="button"
                 disabled={playerCount <= MIN_PLAYERS}
                 onClick={() => setPlayerCount(playerCount - 1)}
                 aria-label="人数を1人減らす"
@@ -246,7 +264,7 @@ export function SetupScreen({ setup, onChange, onStart, onOpenRules }: SetupScre
                   value={draft.name}
                   maxLength={16}
                   onChange={(event) => updatePlayerName(index, event.target.value)}
-                  placeholder={`プレイヤー${index + 1}`}
+                  placeholder={formatPlaceholderPlayerName(index)}
                   aria-label={`${index + 1}番目のプレイヤー名`}
                   className="h-10 min-w-0 flex-1 rounded-xl border border-transparent bg-transparent px-2 text-base font-medium text-stone-100 placeholder:text-stone-500 focus:border-amber-300/45 focus:bg-white/5 focus:outline-none"
                 />

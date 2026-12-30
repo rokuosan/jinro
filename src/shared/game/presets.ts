@@ -184,6 +184,15 @@ export function recommendRoleCounts(playerCount: number): RoleCounts {
   return makeCounts({ werewolf, madman, seer, medium, knight, fox, villager });
 }
 
+export function formatPlaceholderPlayerName(index: number): string {
+  return `プレイヤー ${index + 1}`;
+}
+
+export function resolvePlayerName(rawName: string, index: number): string {
+  const trimmed = rawName.trim();
+  return trimmed.length > 0 ? trimmed : formatPlaceholderPlayerName(index);
+}
+
 export function createPlayerDrafts(
   count: number,
   existing?: ReadonlyArray<PlayerDraft>,
@@ -196,10 +205,9 @@ export function createPlayerDrafts(
       drafts.push(prev);
       continue;
     }
-    const defaultName = DEFAULT_PLAYER_NAMES[i] ?? `プレイヤー${i + 1}`;
     drafts.push({
       id: `p-${i + 1}`,
-      name: defaultName,
+      name: "",
     });
   }
   return drafts;
@@ -233,18 +241,16 @@ export function validateSetup(config: SetupConfig): SetupValidationResult {
     if (draft === undefined) {
       continue;
     }
-    const trimmed = draft.name.trim();
-    if (trimmed.length === 0) {
-      errors.push(`${i + 1}番目のプレイヤー名を入力してください。`);
-      continue;
+    const effectiveName = resolvePlayerName(draft.name, i);
+    if (effectiveName.length > 16) {
+      errors.push(`「${effectiveName.slice(0, 12)}…」の名前は16文字以内にしてください。`);
     }
-    if (trimmed.length > 16) {
-      errors.push(`「${trimmed.slice(0, 12)}…」の名前は16文字以内にしてください。`);
-    }
-    if (seenNames.has(trimmed)) {
-      errors.push(`プレイヤー名「${trimmed}」が重複しています。区別できる名前にしてください。`);
+    if (seenNames.has(effectiveName)) {
+      errors.push(
+        `プレイヤー名「${effectiveName}」が重複しています。区別できる名前にしてください。`,
+      );
     } else {
-      seenNames.add(trimmed);
+      seenNames.add(effectiveName);
     }
   }
 

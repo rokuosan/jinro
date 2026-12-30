@@ -7,16 +7,18 @@ import {
   countTotalRoles,
   createDefaultSetup,
   createEmptyRoleCounts,
+  createMatch,
   createPlayerDrafts,
   recommendRoleCounts,
   validateSetup,
 } from "../src/shared/game/index.ts";
 
 describe("game setup validation and presets", () => {
-  it("provides a valid default 6-player setup", () => {
+  it("provides a valid default 6-player setup with blank names that resolve to placeholders", () => {
     const setup = createDefaultSetup();
     const result = validateSetup(setup);
     expect(setup.players).toHaveLength(6);
+    expect(setup.players.every((player) => player.name === "")).toBe(true);
     expect(result.valid).toBe(true);
     expect(result.errors).toEqual([]);
     expect(result.totalRoles).toBe(6);
@@ -25,6 +27,16 @@ describe("game setup validation and presets", () => {
     expect(setup.roleCounts.seer).toBe(1);
     expect(setup.roleCounts.knight).toBe(1);
     expect(setup.roleCounts.villager).toBe(2);
+
+    const match = createMatch(setup, { rng: () => 0.1, now: "2026-12-30T00:00:00.000Z" });
+    expect(match.players.map((player) => player.name)).toEqual([
+      "プレイヤー 1",
+      "プレイヤー 2",
+      "プレイヤー 3",
+      "プレイヤー 4",
+      "プレイヤー 5",
+      "プレイヤー 6",
+    ]);
   });
 
   it("ensures every curated preset passes validation with matching player counts", () => {
@@ -54,22 +66,23 @@ describe("game setup validation and presets", () => {
     }
   });
 
-  it("rejects empty names, duplicate names, mismatched role counts, and unbalanced wolves", () => {
+  it("rejects duplicate names (including placeholder collisions), too-long names, mismatched role counts, and unbalanced wolves", () => {
     const duplicateNames = validateSetup({
       villageTitle: "重複村",
       players: [
         { id: "1", name: "あおい" },
         { id: "2", name: "  あおい " },
-        { id: "3", name: "" },
-        { id: "4", name: "れん" },
-        { id: "5", name: "さくら" },
+        { id: "3", name: "プレイヤー 4" },
+        { id: "4", name: "" },
+        { id: "5", name: "12345678901234567" },
       ],
       roleCounts: recommendRoleCounts(5),
       rules: DEFAULT_RULES,
     });
     expect(duplicateNames.valid).toBe(false);
-    expect(duplicateNames.errors.some((msg) => msg.includes("重複"))).toBe(true);
-    expect(duplicateNames.errors.some((msg) => msg.includes("プレイヤー名を入力"))).toBe(true);
+    expect(duplicateNames.errors.some((msg) => msg.includes("「あおい」が重複"))).toBe(true);
+    expect(duplicateNames.errors.some((msg) => msg.includes("「プレイヤー 4」が重複"))).toBe(true);
+    expect(duplicateNames.errors.some((msg) => msg.includes("16文字以内"))).toBe(true);
 
     const noWolf = validateSetup({
       villageTitle: "狼なし村",

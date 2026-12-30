@@ -21,7 +21,9 @@ export {
   countTotalRoles,
   createDefaultSetup,
   createPlayerDrafts,
+  formatPlaceholderPlayerName,
   recommendRoleCounts,
+  resolvePlayerName,
   validateSetup,
 } from "./presets.ts";
 export {

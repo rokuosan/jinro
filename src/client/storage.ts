@@ -1,7 +1,7 @@
 import { createDefaultSetup, parseSetupConfig } from "../shared/game/index.ts";
 import type { SetupConfig } from "../shared/game/index.ts";
 
-const SETUP_STORAGE_KEY = "tsukikage-jinro:setup:v1";
+const SETUP_STORAGE_KEY = "tsukikage-jinro:setup:v2";
 const MUTE_STORAGE_KEY = "tsukikage-jinro:muted:v1";
 
 export function loadSavedSetup(): SetupConfig {

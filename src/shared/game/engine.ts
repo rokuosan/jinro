@@ -1,4 +1,4 @@
-import { validateSetup } from "./presets.ts";
+import { resolvePlayerName, validateSetup } from "./presets.ts";
 import { ROLE_DEFINITIONS, ROLE_ORDER } from "./roles.ts";
 import type { RoleCounts, RoleId } from "./roles.ts";
 import type {
@@ -152,7 +152,7 @@ export function createMatch(
     const role = assignedRoles[idx] ?? "villager";
     return {
       id: draft.id,
-      name: draft.name.trim(),
+      name: resolvePlayerName(draft.name, idx),
       seat: idx + 1,
       role,
       status: { state: "alive" },
