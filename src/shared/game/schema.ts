@@ -1,7 +1,7 @@
 import * as v from "valibot";
 import type { MatchChronicle, SetupConfig } from "./types.ts";
 
-const RoleIdSchema = v.picklist([
+export const RoleIdSchema = v.picklist([
   "villager",
   "seer",
   "medium",
@@ -11,13 +11,25 @@ const RoleIdSchema = v.picklist([
   "fox",
 ]);
 
-const FactionIdSchema = v.picklist(["village", "werewolf", "fox"]);
-const AlignmentResultSchema = v.picklist(["human", "werewolf"]);
-const DeathReasonSchema = v.picklist(["execution", "attack", "curse"]);
-const FirstNightSeerRuleSchema = v.picklist(["random_white", "free_choice"]);
-const VotingModeSchema = v.picklist(["secret_pass", "tabletop_tally"]);
-const TieRuleSchema = v.picklist(["runoff_then_random", "runoff_then_no_execution"]);
-const VoteBallotVisibilitySchema = v.picklist(["open", "anonymous"]);
+export const FactionIdSchema = v.picklist(["village", "werewolf", "fox"]);
+export const AlignmentResultSchema = v.picklist(["human", "werewolf"]);
+export const DeathReasonSchema = v.picklist(["execution", "attack", "curse"]);
+export const FirstNightSeerRuleSchema = v.picklist(["random_white", "free_choice"]);
+export const VotingModeSchema = v.picklist(["secret_pass", "tabletop_tally"]);
+export const TieRuleSchema = v.picklist(["runoff_then_random", "runoff_then_no_execution"]);
+export const VoteBallotVisibilitySchema = v.picklist(["open", "anonymous"]);
+export const PublicClaimRoleSchema = v.picklist(["none", "seer", "medium", "knight", "villager"]);
+export const PublicMarkSchema = v.picklist(["neutral", "white", "black", "suspect"]);
+export const PublicNoteSchema = v.strictObject({
+  claim: PublicClaimRoleSchema,
+  mark: PublicMarkSchema,
+});
+export const WolfSignalSchema = v.picklist([
+  "stealth",
+  "claim_seer",
+  "claim_medium",
+  "focus_target",
+]);
 
 const NonNegativeIntSchema = v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100));
 const IdStringSchema = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(64));
@@ -40,9 +52,19 @@ export const RoleCountsSchema = v.strictObject({
   fox: NonNegativeIntSchema,
 });
 
-const VictoryInfoSchema = v.strictObject({
+export const VictoryInfoSchema = v.strictObject({
   winner: FactionIdSchema,
   reason: ReasonTextSchema,
+});
+
+export const GameRulesSchema = v.strictObject({
+  discussionSeconds: v.pipe(v.number(), v.integer(), v.minValue(60), v.maxValue(1200)),
+  votingMode: VotingModeSchema,
+  tieRule: TieRuleSchema,
+  voteBallotVisibility: VoteBallotVisibilitySchema,
+  firstNightSeer: FirstNightSeerRuleSchema,
+  allowConsecutiveGuard: v.boolean(),
+  holdToUnlock: v.boolean(),
 });
 
 const RulesSummarySchema = v.strictObject({
@@ -63,7 +85,7 @@ const ChroniclePlayerSchema = v.strictObject({
   deathReason: v.nullable(DeathReasonSchema),
 });
 
-const TruthLogEntrySchema = v.variant("kind", [
+export const TruthLogEntrySchema = v.variant("kind", [
   v.strictObject({
     kind: v.literal("oracle"),
     day: NonNegativeIntSchema,
@@ -147,15 +169,7 @@ export const SetupConfigSchema = v.strictObject({
     v.maxLength(16),
   ),
   roleCounts: RoleCountsSchema,
-  rules: v.strictObject({
-    discussionSeconds: v.pipe(v.number(), v.integer(), v.minValue(60), v.maxValue(1200)),
-    votingMode: VotingModeSchema,
-    tieRule: TieRuleSchema,
-    voteBallotVisibility: VoteBallotVisibilitySchema,
-    firstNightSeer: FirstNightSeerRuleSchema,
-    allowConsecutiveGuard: v.boolean(),
-    holdToUnlock: v.boolean(),
-  }),
+  rules: GameRulesSchema,
 });
 
 export function parseMatchChronicle(input: unknown): MatchChronicle | undefined {

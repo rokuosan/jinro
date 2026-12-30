@@ -819,13 +819,6 @@ export function applyGameAction(
     }
 
     case "UPDATE_PUBLIC_NOTE": {
-      if (
-        state.phase.kind !== "day_discussion" &&
-        state.phase.kind !== "dawn_briefing" &&
-        state.phase.kind !== "vote_result"
-      ) {
-        return fail(state, "公開メモは昼の画面でのみ更新できます。");
-      }
       const targetExists = state.players.some((player) => player.id === action.playerId);
       if (!targetExists) {
         return fail(state, "指定されたプレイヤーが見つかりません。");
