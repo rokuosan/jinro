@@ -39,6 +39,7 @@ function buildSampleChronicle(): MatchChronicle {
     }).state;
     state = applyGameAction(state, { type: "COMPLETE_PLAYER_HANDOFF" }).state;
   }
+  state = applyGameAction(state, { type: "REVEAL_PENDING_PHASE" }).state;
   state = applyGameAction(state, { type: "ADVANCE_FROM_DAWN" }).state;
   state = applyGameAction(state, { type: "START_DAY_VOTING" }).state;
 

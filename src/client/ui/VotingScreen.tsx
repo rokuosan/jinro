@@ -77,6 +77,7 @@ export function VotingScreen({
 
     const legalTargets = getLegalVoteTargets(state, voter.id);
     const voted = lastVoterTargetId !== null;
+    const isLastVoter = cursor === voterQueue.length - 1;
     const votedPlayer =
       lastVoterTargetId === null
         ? null
@@ -102,7 +103,9 @@ export function VotingScreen({
               「{votedPlayer?.name ?? "不明"}」さんへの投票を記録しました
             </p>
             <p className="mt-1 text-xs text-stone-400">
-              次の人へ渡す前に画面をロックしてください。
+              {isLastVoter
+                ? "あなたが最後の投票者です。画面をロックしてから iPad をテーブル中央へ戻してください（まだ開票されません）。"
+                : "次の人へ渡す前に画面をロックしてください。"}
             </p>
             <button
               type="button"
@@ -113,7 +116,7 @@ export function VotingScreen({
               className="mt-5 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-amber-300 text-base font-bold text-stone-950"
             >
               <Lock className="h-5 w-5" />
-              画面をロックして次の人へ
+              {isLastVoter ? "画面をロックして完了（中央へ戻す）" : "画面をロックして次の人へ"}
             </button>
           </section>
         ) : (

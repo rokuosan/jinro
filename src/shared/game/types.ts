@@ -141,6 +141,24 @@ export type NightDraft = {
   readonly coverSuspicionCount: number;
 };
 
+export type PendingReveal =
+  | {
+      readonly type: "first_morning";
+      readonly pendingNightZeroCurseTargetId: string | null;
+    }
+  | {
+      readonly type: "dawn";
+      readonly day: number;
+      readonly draft: NightDraft;
+    }
+  | {
+      readonly type: "vote";
+      readonly day: number;
+      readonly round: 1 | 2;
+      readonly candidates: ReadonlyArray<string>;
+      readonly ballots: ReadonlyArray<VoteBallot>;
+    };
+
 export type GamePhase =
   | {
       readonly kind: "role_reveal";
@@ -149,6 +167,10 @@ export type GamePhase =
       readonly unlocked: boolean;
       readonly turnAction: RoleRevealActionState;
       readonly pendingNightZeroCurseTargetId: string | null;
+    }
+  | {
+      readonly kind: "awaiting_reveal";
+      readonly pending: PendingReveal;
     }
   | {
       readonly kind: "dawn_briefing";
@@ -307,7 +329,8 @@ export type GameAction =
   | { readonly type: "CAST_SECRET_VOTE"; readonly targetId: string }
   | { readonly type: "RESOLVE_TABLETOP_VOTE"; readonly resolution: TabletopVoteResolution }
   | { readonly type: "ADVANCE_FROM_VOTE_RESULT" }
-  | { readonly type: "START_NIGHT_PASS" };
+  | { readonly type: "START_NIGHT_PASS" }
+  | { readonly type: "REVEAL_PENDING_PHASE" };
 
 export type NightActionEvent = {
   readonly type: "SUBMIT_NIGHT_ACTION";

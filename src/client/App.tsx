@@ -19,6 +19,7 @@ import { NightIntroScreen } from "./ui/NightIntroScreen.tsx";
 import { PrivateTurnScreen } from "./ui/PrivateTurnScreen.tsx";
 import { RulesDrawerModal } from "./ui/RulesDrawerModal.tsx";
 import { SetupScreen } from "./ui/SetupScreen.tsx";
+import { TableReturnScreen } from "./ui/TableReturnScreen.tsx";
 import { VoteResultScreen } from "./ui/VoteResultScreen.tsx";
 import { VotingScreen } from "./ui/VotingScreen.tsx";
 
@@ -59,6 +60,12 @@ function phaseBadge(state: GameState | null, sharedChronicleId: string | null): 
   switch (state.phase.kind) {
     case "role_reveal":
       return `役職配布 (${state.phase.cursor + 1}/${state.phase.queue.length})`;
+    case "awaiting_reveal":
+      return state.phase.pending.type === "vote"
+        ? `${state.phase.pending.day}日目・開票待機`
+        : state.phase.pending.type === "dawn"
+          ? `${state.phase.pending.day}日目・夜明け待機`
+          : "役職配布完了・待機";
     case "dawn_briefing":
       return `${state.phase.day}日目・朝`;
     case "day_discussion":
@@ -336,6 +343,11 @@ export function App() {
             onUnlock={() => dispatch({ type: "UNLOCK_CURRENT_PLAYER" })}
           />
         )
+      ) : gameState.phase.kind === "awaiting_reveal" ? (
+        <TableReturnScreen
+          state={gameState}
+          onReveal={() => dispatch({ type: "REVEAL_PENDING_PHASE" })}
+        />
       ) : gameState.phase.kind === "dawn_briefing" ? (
         <DawnBriefingScreen
           state={gameState}

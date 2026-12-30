@@ -20,6 +20,16 @@ function buildPhaseLabel(state: GameState): string {
   switch (state.phase.kind) {
     case "role_reveal":
       return `役職配布 (${state.phase.cursor + 1}/${state.phase.queue.length})`;
+    case "awaiting_reveal": {
+      const { pending } = state.phase;
+      if (pending.type === "first_morning") {
+        return "役職配布完了・中央待機";
+      }
+      if (pending.type === "dawn") {
+        return `${pending.day}日目夜完了・夜明け待機`;
+      }
+      return `${pending.day}日目・開票待機`;
+    }
     case "dawn_briefing":
       return `${state.phase.day}日目・朝の発表`;
     case "day_discussion":
@@ -184,6 +194,17 @@ function buildVotingSnapshot(state: GameState): LiveVotingSnapshot | null {
       outcome: null,
     };
   }
+  if (state.phase.kind === "awaiting_reveal" && state.phase.pending.type === "vote") {
+    return {
+      round: state.phase.pending.round,
+      votingMode: state.rules.votingMode,
+      voteBallotVisibility: state.rules.voteBallotVisibility,
+      candidates: [...state.phase.pending.candidates],
+      ballots: [...state.phase.pending.ballots],
+      tally: buildRunningTally(state.phase.pending.candidates, state.phase.pending.ballots),
+      outcome: null,
+    };
+  }
   if (state.phase.kind === "vote_result") {
     const outcome =
       state.phase.outcome.kind === "runoff"
@@ -206,10 +227,15 @@ function buildVotingSnapshot(state: GameState): LiveVotingSnapshot | null {
 }
 
 function buildNightSnapshot(state: GameState): LiveNightSnapshot | null {
-  if (state.phase.kind !== "night_action") {
+  const draft =
+    state.phase.kind === "night_action"
+      ? state.phase.draft
+      : state.phase.kind === "awaiting_reveal" && state.phase.pending.type === "dawn"
+        ? state.phase.pending.draft
+        : null;
+  if (draft === null) {
     return null;
   }
-  const { draft } = state.phase;
   const gjPreview =
     draft.attackTargetId !== null &&
     draft.guardTargetId !== null &&

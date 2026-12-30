@@ -51,6 +51,7 @@ export const LiveTokenSchema = v.pipe(
 
 export const PhaseKindSchema = v.picklist([
   "role_reveal",
+  "awaiting_reveal",
   "dawn_briefing",
   "day_discussion",
   "day_voting",

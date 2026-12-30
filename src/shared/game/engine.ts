@@ -243,6 +243,7 @@ export function getActivePassPlayer(state: GameState): Player | null {
       const id = state.phase.queue[state.phase.cursor];
       return id === undefined ? null : (getPlayerById(state.players, id) ?? null);
     }
+    case "awaiting_reveal":
     case "dawn_briefing":
     case "day_discussion":
     case "vote_result":
@@ -703,7 +704,88 @@ export function applyGameAction(
           });
         }
 
-        const curseTargetId = state.phase.pendingNightZeroCurseTargetId;
+        return ok({
+          ...state,
+          phase: {
+            kind: "awaiting_reveal",
+            pending: {
+              type: "first_morning",
+              pendingNightZeroCurseTargetId: state.phase.pendingNightZeroCurseTargetId,
+            },
+          },
+        });
+      }
+
+      if (state.phase.kind === "day_voting") {
+        if (!state.phase.unlocked || state.phase.lastVoterTargetId === null) {
+          return fail(state, "投票先を確定してから次の人に渡してください。");
+        }
+        const nextCursor = state.phase.cursor + 1;
+        if (nextCursor < state.phase.voterQueue.length) {
+          return ok({
+            ...state,
+            phase: {
+              ...state.phase,
+              cursor: nextCursor,
+              unlocked: false,
+              lastVoterTargetId: null,
+            },
+          });
+        }
+        return ok({
+          ...state,
+          phase: {
+            kind: "awaiting_reveal",
+            pending: {
+              type: "vote",
+              day: state.phase.day,
+              round: state.phase.round,
+              candidates: state.phase.candidates,
+              ballots: state.phase.ballots,
+            },
+          },
+        });
+      }
+
+      if (state.phase.kind === "night_action") {
+        if (!state.phase.unlocked || state.phase.turnAction.status !== "completed") {
+          return fail(state, "夜の行動を確定してから次の人に渡してください。");
+        }
+        const nextCursor = state.phase.cursor + 1;
+        if (nextCursor < state.phase.queue.length) {
+          return ok({
+            ...state,
+            phase: {
+              ...state.phase,
+              cursor: nextCursor,
+              unlocked: false,
+              turnAction: { status: "pending" },
+            },
+          });
+        }
+        return ok({
+          ...state,
+          phase: {
+            kind: "awaiting_reveal",
+            pending: {
+              type: "dawn",
+              day: state.phase.day,
+              draft: state.phase.draft,
+            },
+          },
+        });
+      }
+
+      return fail(state, "現在は受け渡しフェーズではありません。");
+    }
+
+    case "REVEAL_PENDING_PHASE": {
+      if (state.phase.kind !== "awaiting_reveal") {
+        return fail(state, "発表待ちフェーズではありません。");
+      }
+      const { pending } = state.phase;
+      if (pending.type === "first_morning") {
+        const curseTargetId = pending.pendingNightZeroCurseTargetId;
         const victims: Array<DawnVictim> =
           curseTargetId === null ? [] : [{ playerId: curseTargetId, reason: "curse" }];
         const updatedPlayers: Array<Player> =
@@ -744,54 +826,12 @@ export function applyGameAction(
           },
         });
       }
-
-      if (state.phase.kind === "day_voting") {
-        if (!state.phase.unlocked || state.phase.lastVoterTargetId === null) {
-          return fail(state, "投票先を確定してから次の人に渡してください。");
-        }
-        const nextCursor = state.phase.cursor + 1;
-        if (nextCursor < state.phase.voterQueue.length) {
-          return ok({
-            ...state,
-            phase: {
-              ...state.phase,
-              cursor: nextCursor,
-              unlocked: false,
-              lastVoterTargetId: null,
-            },
-          });
-        }
+      if (pending.type === "vote") {
         return ok(
-          finalizeSecretBallots(
-            state,
-            state.phase.round,
-            state.phase.candidates,
-            state.phase.ballots,
-            rng,
-          ),
+          finalizeSecretBallots(state, pending.round, pending.candidates, pending.ballots, rng),
         );
       }
-
-      if (state.phase.kind === "night_action") {
-        if (!state.phase.unlocked || state.phase.turnAction.status !== "completed") {
-          return fail(state, "夜の行動を確定してから次の人に渡してください。");
-        }
-        const nextCursor = state.phase.cursor + 1;
-        if (nextCursor < state.phase.queue.length) {
-          return ok({
-            ...state,
-            phase: {
-              ...state.phase,
-              cursor: nextCursor,
-              unlocked: false,
-              turnAction: { status: "pending" },
-            },
-          });
-        }
-        return ok(finalizeNightPhase(state, state.phase.draft, rng));
-      }
-
-      return fail(state, "現在は受け渡しフェーズではありません。");
+      return ok(finalizeNightPhase(state, pending.draft, rng));
     }
 
     case "ADVANCE_FROM_DAWN": {

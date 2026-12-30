@@ -112,6 +112,11 @@ describe("game progression and rules engine", () => {
     expect(lockedAttempt.ok).toBe(false);
 
     let state = completeRoleReveal(match);
+    expect(state.phase.kind).toBe("awaiting_reveal");
+    if (state.phase.kind === "awaiting_reveal") {
+      expect(state.phase.pending.type).toBe("first_morning");
+    }
+    state = mustApply(state, { type: "REVEAL_PENDING_PHASE" });
     expect(state.phase.kind).toBe("dawn_briefing");
     expect(state.day).toBe(1);
 
@@ -141,6 +146,14 @@ describe("game progression and rules engine", () => {
       state = mustApply(state, { type: "COMPLETE_PLAYER_HANDOFF" });
     }
 
+    expect(state.phase.kind).toBe("awaiting_reveal");
+    if (state.phase.kind === "awaiting_reveal") {
+      expect(state.phase.pending.type).toBe("vote");
+    }
+    // Werewolf is not marked dead until the table opens the ballots
+    expect(state.players.find((p) => p.id === wolf.id)?.status.state).toBe("alive");
+
+    state = mustApply(state, { type: "REVEAL_PENDING_PHASE" });
     expect(state.phase.kind).toBe("vote_result");
     if (state.phase.kind === "vote_result") {
       expect(state.phase.outcome.kind).toBe("executed");
@@ -232,6 +245,11 @@ describe("game progression and rules engine", () => {
       state = mustApply(state, { type: "COMPLETE_PLAYER_HANDOFF" });
     }
 
+    expect(state.phase.kind).toBe("awaiting_reveal");
+    if (state.phase.kind === "awaiting_reveal") {
+      expect(state.phase.pending.type).toBe("dawn");
+    }
+    state = mustApply(state, { type: "REVEAL_PENDING_PHASE" });
     expect(state.phase.kind).toBe("dawn_briefing");
     if (state.phase.kind === "dawn_briefing") {
       expect(state.phase.victims).toEqual([]);
@@ -288,6 +306,11 @@ describe("game progression and rules engine", () => {
       state = mustApply(state, { type: "COMPLETE_PLAYER_HANDOFF" });
     }
 
+    // Before revealing dawn, cursed fox must still appear alive so the last player/monitor sees no spoiler
+    expect(state.phase.kind).toBe("awaiting_reveal");
+    expect(state.players.find((p) => p.id === "p-4")?.status.state).toBe("alive");
+
+    state = mustApply(state, { type: "REVEAL_PENDING_PHASE" });
     expect(state.phase.kind).toBe("dawn_briefing");
     if (state.phase.kind === "dawn_briefing") {
       expect(state.phase.victims).toEqual([{ playerId: "p-4", reason: "curse" }]);
@@ -365,6 +388,13 @@ describe("game progression and rules engine", () => {
       state = mustApply(state, { type: "COMPLETE_PLAYER_HANDOFF" });
     }
 
+    expect(state.phase.kind).toBe("awaiting_reveal");
+    if (state.phase.kind === "awaiting_reveal") {
+      expect(state.phase.pending.type).toBe("vote");
+    }
+    expect(state.players.every((p) => p.status.state === "alive")).toBe(true);
+
+    state = mustApply(state, { type: "REVEAL_PENDING_PHASE" });
     expect(state.phase.kind).toBe("vote_result");
     if (state.phase.kind === "vote_result") {
       expect(state.phase.outcome.kind).toBe("runoff");
@@ -387,6 +417,13 @@ describe("game progression and rules engine", () => {
       state = mustApply(state, { type: "COMPLETE_PLAYER_HANDOFF" });
     }
 
+    expect(state.phase.kind).toBe("awaiting_reveal");
+    if (state.phase.kind === "awaiting_reveal") {
+      expect(state.phase.pending.type).toBe("vote");
+    }
+    expect(state.players.every((p) => p.status.state === "alive")).toBe(true);
+
+    state = mustApply(state, { type: "REVEAL_PENDING_PHASE" });
     expect(state.phase.kind).toBe("vote_result");
     if (state.phase.kind === "vote_result") {
       expect(state.phase.outcome.kind).toBe("no_execution");

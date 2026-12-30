@@ -84,6 +84,7 @@ export type {
   NightActionState,
   NightDraft,
   NightSubmission,
+  PendingReveal,
   Player,
   PlayerDraft,
   PlayerStatus,

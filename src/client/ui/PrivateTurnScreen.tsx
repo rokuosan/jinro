@@ -133,6 +133,10 @@ export function PrivateTurnScreen({
       ? state.phase.draft.wolfProposal
       : null;
 
+  const isLastInQueue =
+    (state.phase.kind === "role_reveal" || state.phase.kind === "night_action") &&
+    state.phase.cursor === state.phase.queue.length - 1;
+
   const isLastWolf =
     mode === "night_action" &&
     state.phase.kind === "night_action" &&
@@ -331,7 +335,9 @@ export function PrivateTurnScreen({
             <span className="font-semibold">確認が完了しました</span>
           </div>
           <p className="text-center text-xs text-stone-400">
-            次の人へ iPad を渡す前に、必ず下のボタンで画面をロックしてください。
+            {isLastInQueue
+              ? "あなたが最後の順番です。画面をロックしてから iPad をテーブル中央へ戻してください（まだ結果は表示されません）。"
+              : "次の人へ iPad を渡す前に、必ず下のボタンで画面をロックしてください。"}
           </p>
           <button
             type="button"
@@ -339,7 +345,7 @@ export function PrivateTurnScreen({
             className="flex h-15 w-full items-center justify-center gap-2.5 rounded-2xl bg-amber-300 text-base font-bold tracking-wider text-stone-950 shadow-lg active:scale-[0.99]"
           >
             <Lock className="h-5 w-5" />
-            画面をロックして次の人へ
+            {isLastInQueue ? "画面をロックして完了（中央へ戻す）" : "画面をロックして次の人へ"}
           </button>
         </section>
       )}
