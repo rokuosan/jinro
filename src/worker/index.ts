@@ -47,7 +47,11 @@ async function handleCreateChronicle(request: Request): Promise<Response> {
   try {
     body = JSON.parse(rawText);
   } catch {
-    return errorResponse(400, "INVALID_JSON", "リクエストボディは有効な JSON である必要があります。");
+    return errorResponse(
+      400,
+      "INVALID_JSON",
+      "リクエストボディは有効な JSON である必要があります。",
+    );
   }
 
   const result = v.safeParse(CreateChronicleRequestSchema, body);
