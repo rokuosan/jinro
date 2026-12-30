@@ -57,9 +57,7 @@ function completeRoleReveal(initial: GameState): GameState {
   return state;
 }
 
-function makeFixedPlayers(
-  roles: ReadonlyArray<Player["role"]>,
-): Player[] {
+function makeFixedPlayers(roles: ReadonlyArray<Player["role"]>): Array<Player> {
   return roles.map((role, index) => ({
     id: `p-${index + 1}`,
     name: `P${index + 1}`,
@@ -281,9 +279,7 @@ describe("game progression and rules engine", () => {
           submission: { kind: "guard", targetId: "p-5" },
         });
       } else {
-        const suspect = state.players.find(
-          (p) => p.status.state === "alive" && p.id !== actor.id,
-        );
+        const suspect = state.players.find((p) => p.status.state === "alive" && p.id !== actor.id);
         state = mustApply(state, {
           type: "SUBMIT_NIGHT_ACTION",
           submission: { kind: "cover", suspectId: suspect?.id ?? "p-1" },

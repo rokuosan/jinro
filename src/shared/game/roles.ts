@@ -1,11 +1,4 @@
-export type RoleId =
-  | "villager"
-  | "seer"
-  | "medium"
-  | "knight"
-  | "werewolf"
-  | "madman"
-  | "fox";
+export type RoleId = "villager" | "seer" | "medium" | "knight" | "werewolf" | "madman" | "fox";
 
 export type FactionId = "village" | "werewolf" | "fox";
 

@@ -1,10 +1,4 @@
-import type {
-  AlignmentResult,
-  FactionId,
-  RoleCounts,
-  RoleId,
-  WolfSignal,
-} from "./roles.ts";
+import type { AlignmentResult, FactionId, RoleCounts, RoleId, WolfSignal } from "./roles.ts";
 
 export type FirstNightSeerRule = "random_white" | "free_choice";
 export type VotingMode = "secret_pass" | "tabletop_tally";

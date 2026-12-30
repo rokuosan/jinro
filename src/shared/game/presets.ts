@@ -166,8 +166,9 @@ export function countTotalRoles(roleCounts: RoleCounts): number {
 export function recommendRoleCounts(playerCount: number): RoleCounts {
   const clamped = Math.max(MIN_PLAYERS, Math.min(MAX_PLAYERS, Math.floor(playerCount)));
   const exact =
-    VILLAGE_PRESETS.find((preset) => preset.playerCount === clamped && preset.difficulty === "定番") ??
-    VILLAGE_PRESETS.find((preset) => preset.playerCount === clamped);
+    VILLAGE_PRESETS.find(
+      (preset) => preset.playerCount === clamped && preset.difficulty === "定番",
+    ) ?? VILLAGE_PRESETS.find((preset) => preset.playerCount === clamped);
   if (exact !== undefined) {
     return { ...exact.roleCounts };
   }
@@ -183,9 +184,12 @@ export function recommendRoleCounts(playerCount: number): RoleCounts {
   return makeCounts({ werewolf, madman, seer, medium, knight, fox, villager });
 }
 
-export function createPlayerDrafts(count: number, existing?: ReadonlyArray<PlayerDraft>): PlayerDraft[] {
+export function createPlayerDrafts(
+  count: number,
+  existing?: ReadonlyArray<PlayerDraft>,
+): Array<PlayerDraft> {
   const clamped = Math.max(MIN_PLAYERS, Math.min(MAX_PLAYERS, count));
-  const drafts: PlayerDraft[] = [];
+  const drafts: Array<PlayerDraft> = [];
   for (let i = 0; i < clamped; i += 1) {
     const prev = existing?.[i];
     if (prev !== undefined) {
@@ -211,8 +215,8 @@ export function createDefaultSetup(): SetupConfig {
 }
 
 export function validateSetup(config: SetupConfig): SetupValidationResult {
-  const errors: string[] = [];
-  const warnings: string[] = [];
+  const errors: Array<string> = [];
+  const warnings: Array<string> = [];
   const playerCount = config.players.length;
   const totalRoles = countTotalRoles(config.roleCounts);
 
@@ -254,7 +258,9 @@ export function validateSetup(config: SetupConfig): SetupValidationResult {
   if (totalRoles !== playerCount) {
     const diff = totalRoles - playerCount;
     const hint = diff > 0 ? `${diff}枠多く設定されています` : `${Math.abs(diff)}枠不足しています`;
-    errors.push(`役職の合計（${totalRoles}）と人数（${playerCount}）が一致していません（${hint}）。`);
+    errors.push(
+      `役職の合計（${totalRoles}）と人数（${playerCount}）が一致していません（${hint}）。`,
+    );
   }
 
   if (config.roleCounts.werewolf < 1) {
@@ -263,7 +269,9 @@ export function validateSetup(config: SetupConfig): SetupValidationResult {
 
   const humanParityCount = totalRoles - config.roleCounts.werewolf - config.roleCounts.fox;
   if (config.roleCounts.werewolf >= humanParityCount && totalRoles > 0) {
-    errors.push("開始時点で人狼数が人間数以上になっています。人狼を減らすか市民を増やしてください。");
+    errors.push(
+      "開始時点で人狼数が人間数以上になっています。人狼を減らすか市民を増やしてください。",
+    );
   }
 
   if (errors.length === 0) {

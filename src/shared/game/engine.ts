@@ -25,10 +25,10 @@ export function defaultRandomSource(): number {
   const buf = new Uint32Array(1);
   crypto.getRandomValues(buf);
   const value = buf[0] ?? 0;
-  return value / 0x1_0000_0000;
+  return value / 0x1_00_00_00_00;
 }
 
-function shuffle<T>(items: ReadonlyArray<T>, rng: RandomSource): T[] {
+function shuffle<T>(items: ReadonlyArray<T>, rng: RandomSource): Array<T> {
   const copy = [...items];
   for (let i = copy.length - 1; i > 0; i -= 1) {
     const j = Math.floor(rng() * (i + 1));
@@ -64,8 +64,8 @@ function getPlayerById(players: ReadonlyArray<Player>, id: string): Player | und
   return players.find((player) => player.id === id);
 }
 
-function alivePlayerIds(players: ReadonlyArray<Player>): string[] {
-  return players.filter((player) => player.status.state === "alive").map((player) => player.id);
+function alivePlayerIds(players: ReadonlyArray<Player>): Array<string> {
+  return players.flatMap((player) => (player.status.state === "alive" ? [player.id] : []));
 }
 
 function createEmptyNightDraft(): NightDraft {
@@ -140,7 +140,7 @@ export function createMatch(
   const rng = options?.rng ?? defaultRandomSource;
   const now = options?.now ?? new Date().toISOString();
 
-  const rolePool: RoleId[] = [];
+  const rolePool: Array<RoleId> = [];
   for (const role of ROLE_ORDER) {
     for (let i = 0; i < config.roleCounts[role]; i += 1) {
       rolePool.push(role);
@@ -148,7 +148,7 @@ export function createMatch(
   }
   const assignedRoles = shuffle(rolePool, rng);
 
-  const players: Player[] = config.players.map((draft, idx) => {
+  const players: Array<Player> = config.players.map((draft, idx) => {
     const role = assignedRoles[idx] ?? "villager";
     return {
       id: draft.id,
@@ -160,8 +160,8 @@ export function createMatch(
     };
   });
 
-  const seerReports: SeerReport[] = [];
-  const truthLog: TruthLogEntry[] = [];
+  const seerReports: Array<SeerReport> = [];
+  const truthLog: Array<TruthLogEntry> = [];
 
   if (config.rules.firstNightSeer === "random_white") {
     for (const seer of players) {
@@ -170,9 +170,7 @@ export function createMatch(
       }
       const whiteCandidates = players.filter(
         (candidate) =>
-          candidate.id !== seer.id &&
-          candidate.role !== "werewolf" &&
-          candidate.role !== "fox",
+          candidate.id !== seer.id && candidate.role !== "werewolf" && candidate.role !== "fox",
       );
       const fallbackCandidates = players.filter(
         (candidate) => candidate.id !== seer.id && candidate.role !== "werewolf",
@@ -272,7 +270,7 @@ export function isLastAliveWerewolfInQueue(
   return true;
 }
 
-export function getLegalNightTargets(state: GameState, actor: Player): Player[] {
+export function getLegalNightTargets(state: GameState, actor: Player): Array<Player> {
   const aliveOthers = state.players.filter(
     (candidate) => candidate.status.state === "alive" && candidate.id !== actor.id,
   );
@@ -298,16 +296,14 @@ export function getLegalNightTargets(state: GameState, actor: Player): Player[] 
   }
 }
 
-export function getLegalVoteTargets(state: GameState, voterId: string): Player[] {
+export function getLegalVoteTargets(state: GameState, voterId: string): Array<Player> {
   if (state.phase.kind !== "day_voting") {
     return [];
   }
   const candidateSet = new Set(state.phase.candidates);
   return state.players.filter(
     (player) =>
-      player.status.state === "alive" &&
-      candidateSet.has(player.id) &&
-      player.id !== voterId,
+      player.status.state === "alive" && candidateSet.has(player.id) && player.id !== voterId,
   );
 }
 
@@ -341,7 +337,7 @@ export function getRoleSummaryEntries(
 function buildTally(
   candidates: ReadonlyArray<string>,
   ballots: ReadonlyArray<VoteBallot>,
-): VoteTallyEntry[] {
+): Array<VoteTallyEntry> {
   const counts = new Map<string, number>();
   for (const candidateId of candidates) {
     counts.set(candidateId, 0);
@@ -349,7 +345,7 @@ function buildTally(
   for (const ballot of ballots) {
     counts.set(ballot.targetId, (counts.get(ballot.targetId) ?? 0) + 1);
   }
-  const tally: VoteTallyEntry[] = [];
+  const tally: Array<VoteTallyEntry> = [];
   for (const [candidateId, count] of counts.entries()) {
     tally.push({ candidateId, count });
   }
@@ -367,7 +363,7 @@ function resolveExecution(
 ): GameState {
   const target = getPlayerById(state.players, targetId);
   const mediumResult = target === undefined ? "human" : ROLE_DEFINITIONS[target.role].mediumResult;
-  const updatedPlayers: Player[] = state.players.map((player) =>
+  const updatedPlayers: Array<Player> = state.players.map((player) =>
     player.id === targetId
       ? { ...player, status: { state: "dead", day: state.day, reason: "execution" } }
       : player,
@@ -376,7 +372,7 @@ function resolveExecution(
   const pendingWinner = evaluateVictory(updatedPlayers);
   const outcome: VoteOutcome = { kind: "executed", targetId, byRandomTiebreak };
 
-  const truthEntries: TruthLogEntry[] = [
+  const truthEntries: Array<TruthLogEntry> = [
     { kind: "execution", day: state.day, targetId, byRandomTiebreak },
   ];
   if (pendingWinner !== null) {
@@ -448,7 +444,7 @@ function finalizeSecretBallots(
   }
 
   const pendingWinner = evaluateVictory(state.players);
-  const truthEntries: TruthLogEntry[] = [{ kind: "no_execution", day: state.day }];
+  const truthEntries: Array<TruthLogEntry> = [{ kind: "no_execution", day: state.day }];
   if (pendingWinner !== null) {
     truthEntries.push({
       kind: "victory",
@@ -476,7 +472,7 @@ function finalizeSecretBallots(
 
 function finalizeNightPhase(state: GameState, draft: NightDraft, rng: RandomSource): GameState {
   const nextDay = state.day + 1;
-  const truthEntries: TruthLogEntry[] = [];
+  const truthEntries: Array<TruthLogEntry> = [];
   let guardSuccessCount = state.stats.guardSuccessCount;
   let foxCurseCount = state.stats.foxCurseCount;
   let foxImmuneCount = state.stats.foxImmuneCount;
@@ -537,13 +533,13 @@ function finalizeNightPhase(state: GameState, draft: NightDraft, rng: RandomSour
     }
   }
 
-  const rawVictims: DawnVictim[] = [];
+  const rawVictims: Array<DawnVictim> = [];
   for (const [playerId, reason] of deathReasons.entries()) {
     rawVictims.push({ playerId, reason });
   }
   const victims = shuffle(rawVictims, rng);
 
-  const updatedPlayers: Player[] = state.players.map((player) => {
+  const updatedPlayers: Array<Player> = state.players.map((player) => {
     const reason = deathReasons.get(player.id);
     if (reason === undefined) {
       return player;
@@ -708,9 +704,9 @@ export function applyGameAction(
         }
 
         const curseTargetId = state.phase.pendingNightZeroCurseTargetId;
-        const victims: DawnVictim[] =
+        const victims: Array<DawnVictim> =
           curseTargetId === null ? [] : [{ playerId: curseTargetId, reason: "curse" }];
-        const updatedPlayers: Player[] =
+        const updatedPlayers: Array<Player> =
           curseTargetId === null
             ? [...state.players]
             : state.players.map((player) =>
@@ -719,7 +715,7 @@ export function applyGameAction(
                   : player,
               );
         const pendingWinner = evaluateVictory(updatedPlayers);
-        const truthEntries: TruthLogEntry[] = [
+        const truthEntries: Array<TruthLogEntry> = [
           { kind: "dawn", day: 1, victimIds: victims.map((v) => v.playerId) },
         ];
         if (pendingWinner !== null) {
@@ -924,9 +920,7 @@ export function applyGameAction(
         if (!candidateSet.has(resolution.targetId)) {
           return fail(state, "候補者の中から追放対象を選んでください。");
         }
-        return ok(
-          resolveExecution(state, resolution.targetId, [], [], state.phase.round, false),
-        );
+        return ok(resolveExecution(state, resolution.targetId, [], [], state.phase.round, false));
       }
 
       if (resolution.mode === "runoff") {
@@ -964,7 +958,7 @@ export function applyGameAction(
         }
       }
       const pendingWinner = evaluateVictory(state.players);
-      const truthEntries: TruthLogEntry[] = [{ kind: "no_execution", day: state.day }];
+      const truthEntries: Array<TruthLogEntry> = [{ kind: "no_execution", day: state.day }];
       if (pendingWinner !== null) {
         truthEntries.push({
           kind: "victory",
@@ -1175,7 +1169,7 @@ export function buildMatchChronicle(state: GameState): MatchChronicle {
     throw new Error("ゲーム終了後のみ感想戦ログを作成できます。");
   }
 
-  const players: ChroniclePlayer[] = state.players.map((player) => ({
+  const players: Array<ChroniclePlayer> = state.players.map((player) => ({
     id: player.id,
     name: player.name,
     seat: player.seat,
@@ -1185,7 +1179,7 @@ export function buildMatchChronicle(state: GameState): MatchChronicle {
     deathReason: player.status.state === "dead" ? player.status.reason : null,
   }));
 
-  const highlights: string[] = [];
+  const highlights: Array<string> = [];
   if (state.stats.guardSuccessCount > 0) {
     highlights.push(`騎士の護衛成功（GJ）が ${state.stats.guardSuccessCount} 回発生`);
   }
