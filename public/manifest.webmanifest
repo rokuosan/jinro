@@ -1,0 +1,10 @@
+{
+  "name": "月影人狼 — Tsukikage Jinro",
+  "short_name": "月影人狼",
+  "description": "iPad mini 対面プレイ特化・進行自動制御の人狼ゲーム",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#080a0f",
+  "theme_color": "#080a0f",
+  "lang": "ja"
+}
